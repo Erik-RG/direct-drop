@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DirectDrop: send files device to device</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f5fe0'/%3E%3Cpath d='M16 23V10M10 15l6-6 6 6' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@500&family=Instrument+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1c1b19;--mute:#6b675f;--line:#e2dfd7;--acc:#2f5fe0;--accink:#fff;--ok:#1f8a4c}
+@media (prefers-color-scheme:dark){:root{--bg:#141413;--card:#1e1e1c;--ink:#f0eee8;--mute:#9a968c;--line:#33322e;--acc:#6f93ff;--accink:#0d0d0c;--ok:#4cc27e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Instrument Sans',system-ui,-apple-system,Segoe UI,sans-serif;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
+main{max-width:520px;margin:0 auto}
+h1{font-size:22px;margin:8px 0 2px}
+.sub{color:var(--mute);margin:0 0 16px;font-size:14px}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{flex:1;padding:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font:inherit;cursor:pointer}
+.tabs button.on{background:var(--acc);color:var(--accink);border-color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+.lock{opacity:.4;pointer-events:none}
+.hide{display:none}
+.step{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:0 0 8px}
+button.main{width:100%;padding:12px;border:0;border-radius:10px;background:var(--acc);color:var(--accink);font:inherit;font-weight:600;cursor:pointer;margin-top:8px}
+button.main:disabled{opacity:.4;cursor:default}
+button.alt{padding:8px 12px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;font:inherit;cursor:pointer;margin-top:8px}
+.drop{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:28px 16px;border:2px dashed var(--line);border-radius:14px;background:var(--bg);cursor:pointer;text-align:center;transition:border-color .15s,background .15s,transform .15s}
+.drop:hover,.drop.over{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 8%,var(--bg))}
+.drop.over{transform:scale(1.01)}
+.drop:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.drop svg{width:34px;height:34px;color:var(--acc);margin-bottom:6px}
+.drop .dt{font-weight:600}
+.drop .ds{font-size:14px;color:var(--mute)}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+input[type=text]{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:500 24px 'DM Mono',ui-monospace,Menlo,monospace;letter-spacing:.2em;text-align:center;text-transform:uppercase}
+.code{font:500 38px 'DM Mono',ui-monospace,Menlo,monospace;letter-spacing:.18em;text-align:center;padding:8px 0}
+.bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .1s}
+.status{font-size:14px;color:var(--mute);margin-top:8px;min-height:21px}
+.ok{color:var(--ok)}
+a.dl{display:block;text-align:center;text-decoration:none;padding:12px;border-radius:10px;background:var(--ok);color:#fff;font-weight:600;margin-top:10px;word-break:break-all}
+</style>
+</head>
+<body>
+<main>
+<h1>DirectDrop</h1>
+<p class="sub">Send a file straight to another device.</p>
+
+<div class="status" id="err" style="color:#c0392b"></div>
+<div class="tabs"><button id="tSend" class="on">Send</button><button id="tRecv">Receive</button></div>
+
+<section id="send">
+  <div class="card">
+    <p class="step">1 · Pick a file</p>
+    <label class="drop" id="drop" for="file">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+      <span class="dt" id="dt">Choose a file</span>
+      <span class="ds">or drop it here</span>
+      <input type="file" id="file">
+    </label>
+    <div class="status" id="finfo"></div>
+    <button class="main" id="make" disabled>Create share code</button>
+  </div>
+  <div class="card lock" id="codeCard">
+    <p class="step">2 · Enter this code on the other device</p>
+    <div class="code" id="code">······</div>
+    <button class="alt" id="copy">Copy code</button>
+    <div class="bar"><i id="sbar"></i></div>
+    <div class="status" id="sstat"></div>
+  </div>
+</section>
+
+<section id="recv" class="hide">
+  <div class="card">
+    <p class="step">1 · Enter the share code</p>
+    <input type="text" id="incoming" maxlength="7" placeholder="ABC DEF" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <button class="main" id="go">Receive file</button>
+  </div>
+  <div class="card lock" id="progCard">
+    <p class="step">2 · Transfer</p>
+    <div class="bar"><i id="rbar"></i></div>
+    <div class="status" id="rstat">Waiting…</div>
+    <div id="dlbox"></div>
+  </div>
+</section>
+</main>
+
+<script>
+window.addEventListener('error',function(e){
+  var el=document.getElementById('err');if(!el)return;
+  var m=e.message&&e.message!=='Script error.'?e.message:'A script failed to load or run.';
+  el.textContent=m+' Open this page directly in Safari or Chrome, not inside another app or preview.';
+},true);
+</script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" crossorigin="anonymous"></script>
+<script>
+const $=s=>document.querySelector(s);
+const fmt=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':n<1073741824?(n/1048576).toFixed(1)+' MB':(n/1073741824).toFixed(2)+' GB';
+const PFX='directdrop-',ALPHA='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const mkcode=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>ALPHA[b%ALPHA.length]).join('');
+const supported=()=>!!(window.Peer&&(window.RTCPeerConnection||window.webkitRTCPeerConnection));
+const NOSUP=()=>!window.Peer?'Couldn’t load the transfer library. Check your connection, and open this page in Safari or Chrome.':'This browser can’t do direct transfers. Try Safari or Chrome.';
+
+function tab(s){$('#send').classList.toggle('hide',s!=='send');$('#recv').classList.toggle('hide',s!=='recv');$('#tSend').classList.toggle('on',s==='send');$('#tRecv').classList.toggle('on',s==='recv')}
+$('#tSend').onclick=()=>tab('send');$('#tRecv').onclick=()=>tab('recv');
+
+/* ---------- Send ---------- */
+let file,speer,tries=0;
+function setFile(f){
+  file=f;
+  $('#finfo').textContent=f?f.name+' · '+fmt(f.size):'';
+  $('#dt').textContent=f?'Choose a different file':'Choose a file';
+  $('#make').disabled=!f;
+}
+$('#file').onchange=e=>setFile(e.target.files[0]);
+const drop=$('#drop');
+['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)setFile(f)});
+['dragover','drop'].forEach(t=>window.addEventListener(t,e=>e.preventDefault()));
+$('#make').onclick=()=>{tries=0;create()};
+function create(){
+  if(!supported()){$('#finfo').textContent=NOSUP();return}
+  $('#make').disabled=true;$('#make').textContent='Creating…';
+  const code=mkcode();
+  if(speer)speer.destroy();
+  speer=new Peer(PFX+code);
+  speer.on('open',()=>{
+    $('#code').textContent=code.slice(0,3)+' '+code.slice(3);
+    $('#codeCard').classList.remove('lock');
+    $('#make').textContent='Code created';
+    $('#sstat').textContent='Waiting for the other device. Keep this tab open.';
+    $('#copy').onclick=async e=>{try{await navigator.clipboard.writeText(code)}catch(x){}e.target.textContent='Copied';setTimeout(()=>e.target.textContent='Copy code',1200)};
+  });
+  speer.on('connection',conn=>conn.on('open',()=>sendFile(conn)));
+  speer.on('error',e=>{
+    if(e.type==='unavailable-id'&&tries++<3)return create();
+    $('#make').disabled=false;$('#make').textContent='Create share code';
+    $('#finfo').textContent='Couldn’t create the code ('+e.type+'). Check your connection and try again.';
+  });
+}
+async function sendFile(conn){
+  const dc=conn.dataChannel;dc.bufferedAmountLowThreshold=1<<20;
+  $('#sstat').textContent='Connected. Sending…';
+  conn.send(JSON.stringify({name:file.name,size:file.size,type:file.type}));
+  const CH=16384;let off=0;
+  while(off<file.size){
+    if(dc.bufferedAmount>4<<20)await new Promise(r=>{dc.onbufferedamountlow=()=>{dc.onbufferedamountlow=null;r()}});
+    const buf=await file.slice(off,off+CH).arrayBuffer();
+    conn.send(buf);off+=buf.byteLength;
+    $('#sbar').style.width=(off/file.size*100)+'%';
+    $('#sstat').textContent='Sending '+fmt(off)+' of '+fmt(file.size);
+  }
+  conn.send('done');
+  while(dc.bufferedAmount>0)await new Promise(r=>setTimeout(r,100));
+  $('#sstat').innerHTML='<span class="ok">Sent.</span>';
+}
+
+/* ---------- Receive ---------- */
+let rpeer;
+$('#go').onclick=()=>{
+  const code=$('#incoming').value.toUpperCase().replace(/[^A-Z0-9]/g,'');
+  $('#progCard').classList.remove('lock');
+  if(code.length!==6){$('#rstat').textContent='Enter the 6-character code.';return}
+  if(!supported()){$('#rstat').textContent=NOSUP();return}
+  $('#rstat').textContent='Connecting…';$('#dlbox').textContent='';$('#rbar').style.width='0';
+  if(rpeer)rpeer.destroy();
+  rpeer=new Peer();
+  let meta,parts=[],got=0,connected=false,finished=false;
+  const idle=()=>{$('#go').disabled=false;$('#go').textContent='Receive file'};
+  $('#go').disabled=true;$('#go').textContent='Connecting…';
+  const timer=setTimeout(()=>{if(!connected){$('#rstat').textContent='Couldn’t reach that device. Check the code and try again.';idle();rpeer.destroy()}},20000);
+  rpeer.on('open',()=>{
+    const conn=rpeer.connect(PFX+code,{serialization:'raw',reliable:true});
+    conn.on('open',()=>{connected=true;clearTimeout(timer);$('#rstat').textContent='Connected. Waiting for the file…'});
+    conn.on('data',d=>{
+      if(typeof d==='string'){
+        if(d==='done'){
+          const url=URL.createObjectURL(new Blob(parts,{type:meta.type||'application/octet-stream'}));
+          $('#rstat').innerHTML='<span class="ok">Received.</span>';
+          const a=document.createElement('a');a.className='dl';a.href=url;a.download=meta.name;a.textContent='Save '+meta.name;
+          $('#dlbox').replaceChildren(a);finished=true;idle();
+        }else{meta=JSON.parse(d);$('#rstat').textContent='Receiving '+meta.name+'…'}
+      }else{
+        parts.push(d);got+=d.byteLength||d.size||0;
+        if(meta){$('#rbar').style.width=(got/meta.size*100)+'%';$('#rstat').textContent='Receiving '+fmt(got)+' of '+fmt(meta.size)}
+      }
+    });
+    const lost=()=>{if(finished)return;$('#rstat').textContent='Connection lost. Try again.';idle()};
+    conn.on('error',lost);conn.on('close',lost);
+  });
+  rpeer.on('error',e=>{clearTimeout(timer);idle();$('#rstat').textContent=e.type==='peer-unavailable'?'No device found with that code.':'Couldn’t connect ('+e.type+'). Try again.'});
+};
+$('#incoming').addEventListener('keydown',e=>{if(e.key==='Enter')$('#go').click()});
+</script>
+</body>
+</html>
